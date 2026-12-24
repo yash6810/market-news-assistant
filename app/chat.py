@@ -175,12 +175,62 @@ def _fuzzy_companies(message: str, companies: list[dict[str, Any]]) -> list[str]
     return sorted(matched)
 
 
+def _shared_alias_ambiguity(message: str, companies: list[dict[str, Any]]) -> list[str] | None:
+    """Detect when a user references a shared alias with no disambiguating name/ticker.
+
+    Example: "what about Pine?" when both Pine Pharma (PINE) and Pine Foods
+    (PNFD) share alias "Pine". An exact uppercase ticker ("PINE") or full name
+    ("Pine Pharma") resolves unambiguously instead of triggering clarify.
+    """
+    low = message.lower()
+    tokens = set(_tokenize(message))
+
+    # Build alias -> owners map
+    alias_owners: dict[str, list[dict[str, Any]]] = {}
+    for c in companies:
+        for a in c.get("aliases", []):
+            alias_owners.setdefault(str(a).lower(), []).append(c)
+
+    # Check if any company is unambiguously named by full name or exact-case ticker
+    for c in companies:
+        if c["name"].lower() in low:
+            return None
+        ticker = c["ticker"]
+        if ticker.isupper() and re.search(r"\b" + re.escape(ticker) + r"\b", message):
+            # Exact ALL-CAPS ticker (e.g. "PINE") is unambiguous.
+            return None
+
+    for alias, owners in alias_owners.items():
+        if len(owners) < 2:
+            continue
+        if not _word_boundary_regex(alias).search(low):
+            continue
+        alias_words = set(_tokenize(alias))
+        # Check whether any owner has a distinctive non-shared name token in the message
+        has_distinctive = False
+        for c in owners:
+            name_toks = [
+                w for w in _tokenize(c["name"].lower())
+                if w not in alias_words and len(w) >= 3
+            ]
+            if any(tok in tokens for tok in name_toks):
+                has_distinctive = True
+                break
+        if not has_distinctive:
+            return sorted({c["ticker"] for c in owners})
+    return None
+
+
 def _extract_tickers(message: str, companies: list[dict[str, Any]]) -> tuple[list[str], list[str] | None]:
     """Return (tickers, ambiguous_candidates_or_None).
 
     Ambiguous = a single shared alias matches >= 2 companies with no name/ticker
     disambiguation (e.g. plain "Zentara" between Zentara Foods and Zentara Finance).
     """
+    ambiguous = _shared_alias_ambiguity(message, companies)
+    if ambiguous:
+        return [], ambiguous
+
     tickers = resolve_companies(message, companies)
     if not tickers:
         fuzzy = _fuzzy_companies(message, companies)

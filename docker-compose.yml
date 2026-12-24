@@ -1,5 +1,3 @@
-version: "3.8"
-
 services:
   # Provided (unmodified) news feed on port 9000.
   feed:
@@ -13,8 +11,8 @@ services:
       FEED_API_KEY: demo-key
 
   # Market News Assistant on port 8000. Reaches the feed service at
-  # http://feed:9000 (Docker internal DNS). FEED_BASE_URL is only the default
-  # when /ingest is called without a body; the request body feed_url overrides it.
+  # http://feed:9000 (Docker internal DNS). Use http://host.docker.internal:9000
+  # if calling a feed running on the host machine.
   app:
     build:
       context: .
@@ -23,9 +21,14 @@ services:
       - "8000:8000"
     depends_on:
       - feed
+    env_file:
+      - path: .env
+        required: false
     environment:
       FEED_API_KEY: demo-key
       FEED_BASE_URL: http://feed:9000
-      LLM_PROVIDER: none
+      DB_PATH: data/market_news.db
+    volumes:
+      - ./data:/app/data
     extra_hosts:
       - "host.docker.internal:host-gateway"

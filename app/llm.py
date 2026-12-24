@@ -26,7 +26,7 @@ _SYSTEM = (
     "text."
 )
 
-_GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
+_GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 _OPENAI_URL = "https://api.openai.com/v1/chat/completions"
 
 _INTENT_ALLOWLIST = {
@@ -48,9 +48,16 @@ def _call(provider: str, model: str, key: str, prompt: str, timeout: float):
     """Raw REST call. Returns the assistant text, or None on any failure."""
     try:
         if provider == "gemini":
-            url = _GEMINI_URL.format(model=model, key=key)
-            body = {"contents": [{"parts": [{"text": prompt}]}]}
-            resp = httpx.post(url, json=body, timeout=timeout)
+            url = _GEMINI_URL.format(model=model)
+            headers = {"x-goog-api-key": key, "Content-Type": "application/json"}
+            body = {
+                "contents": [{"parts": [{"text": prompt}]}],
+                "generationConfig": {
+                    "responseMimeType": "application/json",
+                    "thinkingConfig": {"thinkingLevel": "minimal"},
+                },
+            }
+            resp = httpx.post(url, headers=headers, json=body, timeout=timeout)
             if resp.status_code == 429:
                 return None
             resp.raise_for_status()
@@ -58,7 +65,11 @@ def _call(provider: str, model: str, key: str, prompt: str, timeout: float):
             return data["candidates"][0]["content"]["parts"][0]["text"]
         if provider == "openai":
             headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
-            body = {"model": model, "messages": [{"role": "user", "content": prompt}], "temperature": 0.0}
+            body = {
+                "model": model,
+                "messages": [{"role": "user", "content": prompt}],
+                "reasoning_effort": "none",
+            }
             resp = httpx.post(_OPENAI_URL, headers=headers, json=body, timeout=timeout)
             if resp.status_code == 429:
                 return None
@@ -70,7 +81,7 @@ def _call(provider: str, model: str, key: str, prompt: str, timeout: float):
     return None
 
 
-def llm_route(message: str, companies: list[dict], timeout: float = 10.0):
+def llm_route(message: str, companies: list[dict], timeout: float = 8.0):
     """Optionally classify intent + extract tickers via the LLM.
 
     Returns (intent, tickers) or None when the LLM is unavailable or its
@@ -82,7 +93,7 @@ def llm_route(message: str, companies: list[dict], timeout: float = 10.0):
 
     provider = cfg.LLM_PROVIDER
     key = cfg.GEMINI_API_KEY if provider == "gemini" else cfg.OPENAI_API_KEY
-    model = "gemini-1.5-flash" if provider == "gemini" else "gpt-4o-mini"
+    model = cfg.GEMINI_MODEL if provider == "gemini" else cfg.OPENAI_MODEL
     if not key:
         return None
 

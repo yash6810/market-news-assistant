@@ -7,6 +7,7 @@ them safely across threads (check_same_thread=False).
 from __future__ import annotations
 
 import json
+import pathlib
 import sqlite3
 from contextlib import contextmanager
 from typing import Any, Iterator, Optional
@@ -16,7 +17,10 @@ from app.config import get_config
 
 def _connect() -> sqlite3.Connection:
     cfg = get_config()
-    conn = sqlite3.connect(cfg.DB_PATH, check_same_thread=False)
+    db_path = pathlib.Path(cfg.DB_PATH)
+    if db_path.parent and str(db_path.parent) not in ("", "."):
+        db_path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(db_path), check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA synchronous=NORMAL")
@@ -200,9 +204,11 @@ def get_articles_for_ticker(ticker: str) -> list[dict[str, Any]]:
 
 
 def get_article(article_id: str) -> Optional[dict[str, Any]]:
+    """Return the stored winning row for an article id (including withdrawn status)."""
     with transaction() as conn:
         r = conn.execute(
-            "SELECT id, clean_body FROM articles WHERE id=? AND deleted=0 AND status<>'withdrawn'",
+            "SELECT id, version, status, headline, body, clean_body, source, "
+            "published_at, deleted FROM articles WHERE id=?",
             (article_id,),
         ).fetchone()
     return dict(r) if r else None

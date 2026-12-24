@@ -16,12 +16,18 @@ class Config:
     FEED_API_KEY: str = os.environ.get("FEED_API_KEY") or "demo-key"
 
     # Optional LLM keys (never committed).
-    GEMINI_API_KEY: str | None = os.environ.get("GEMINI_API_KEY")
-    OPENAI_API_KEY: str | None = os.environ.get("OPENAI_API_KEY")
-    LLM_PROVIDER: str = os.environ.get("LLM_PROVIDER") or "none"  # none | gemini | openai
+    GEMINI_API_KEY: str | None = os.environ.get("GEMINI_API_KEY") or None
+    OPENAI_API_KEY: str | None = os.environ.get("OPENAI_API_KEY") or None
+    GEMINI_MODEL: str = os.environ.get("GEMINI_MODEL") or "gemini-3.5-flash-lite"
+    OPENAI_MODEL: str = os.environ.get("OPENAI_MODEL") or "gpt-6-luna"
+    LLM_PROVIDER: str = (
+        os.environ.get("LLM_PROVIDER")
+        or ("gemini" if os.environ.get("GEMINI_API_KEY") else
+            "openai" if os.environ.get("OPENAI_API_KEY") else "none")
+    )  # none | gemini | openai
 
     # --- Database --------------------------------------------------------
-    DB_PATH: str = os.environ.get("DB_PATH") or "market_news.db"
+    DB_PATH: str = os.environ.get("DB_PATH") or "data/market_news.db"
 
     # --- Feed client tuning ---------------------------------------------
     FEED_BASE_URL: str = os.environ.get("FEED_BASE_URL") or "http://localhost:9000"
