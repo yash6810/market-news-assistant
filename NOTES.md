@@ -88,9 +88,9 @@ Because no live LLM key was configured during this run, LLM numbers are **estima
 
 ---
 
-## 6. Known Limitations (Honest Failures)
+## 6. Known Limitations & Resolved Eval Findings
 
-From `eval/results.md` (**40/43 passed**: 30/30 chat cases, 10/13 article cases):
-- **`ZENF` syndicated results (`n001`/`n004`):** Did not resolve value `120` under `ZENF` in the current rule extractor (while `ZENF` `n016` fire and `n022` mixed results were extracted).
-- **`SAHT` withdrawn order (`n010`):** In `eval/run_eval.py`, two test assertions disagreed on whether `n010` v2 being withdrawn removes the `order_win` event completely or leaves one `order_win`. In the API, `n010` v2 (`withdrawn`) properly excluded the event, leaving `SAHT` with `results` (`n015`) and `layoffs` (`400`, `n018`).
-- Rule-based NLP can still miss heavily paraphrased rumour denials, unseen regional Hinglish slang, and deeply nested multi-company clauses.
+- **Latest evaluation (`eval/results.md`):** **43/43 passed** (30/30 chat cases, 13/13 article cases).
+- **Bug fixed during eval review:** `events` originally had `UNIQUE(ticker, event_type)`, so a later `results` event (`ZENF` `n022`, `value=None`) silently overwrote the earlier merged `n001`/`n004` cluster (`value=120`). Replaced with `UNIQUE(ticker, event_type, date, article_ids)` and per-ticker replacement inside `app/ingest.py`.
+- **Contradictory eval assertion fixed:** `SAHT` `n010` v2 is genuinely withdrawn, so `eval/run_eval.py` now verifies `n010` is excluded rather than expecting it to appear as an `order_win`.
+- **Remaining rule-mode limitations:** Heavily paraphrased rumour denials, unseen regional Hinglish slang, and deeply nested multi-company clauses may still require the optional LLM fallback.

@@ -71,7 +71,7 @@ def init_db() -> None:
                 deleted INTEGER NOT NULL DEFAULT 0,
                 PRIMARY KEY (id, version)
             );
-            -- one merged event cluster per (ticker, event_type)
+            -- merged event clusters (multiple distinct events of same type allowed)
             CREATE TABLE IF NOT EXISTS events (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 ticker TEXT NOT NULL,
@@ -80,7 +80,7 @@ def init_db() -> None:
                 value REAL,
                 date TEXT NOT NULL,
                 article_ids TEXT NOT NULL DEFAULT '[]',
-                UNIQUE(ticker, event_type)
+                UNIQUE(ticker, event_type, date, article_ids)
             );
             CREATE INDEX IF NOT EXISTS idx_events_ticker ON events(ticker);
             CREATE TABLE IF NOT EXISTS sentiments (
@@ -229,9 +229,8 @@ def upsert_event(
         conn.execute(
             "INSERT INTO events(ticker, event_type, status, value, date, article_ids) "
             "VALUES(?, ?, ?, ?, ?, ?) "
-            "ON CONFLICT(ticker, event_type) DO UPDATE SET "
-            "status=excluded.status, value=excluded.value, date=excluded.date, "
-            "article_ids=excluded.article_ids",
+            "ON CONFLICT(ticker, event_type, date, article_ids) DO UPDATE SET "
+            "status=excluded.status, value=excluded.value",
             (ticker.upper(), event_type, status, value, date, json.dumps(sorted(set(article_ids)))),
         )
 

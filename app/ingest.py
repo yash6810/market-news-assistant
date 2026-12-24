@@ -235,8 +235,13 @@ def ingest_feed(feed_url: str) -> dict[str, Any]:
             for ev in per_events[ticker]:
                 all_events.append(ev)
 
-    # Merge events into one cluster per (ticker, event_type) and store.
-    for m in nlp.merge_events(all_events):
+    # Replace merged event clusters per ticker (idempotent on re-ingest and
+    # preserves multiple distinct events of the same event_type).
+    merged_events = nlp.merge_events(all_events)
+    for t in {m["ticker"] for m in merged_events}:
+        if not db.is_deleted_ticker(t):
+            db.delete_events_for_ticker(t)
+    for m in merged_events:
         if not db.is_deleted_ticker(m["ticker"]):
             db.upsert_event(m["ticker"], m["event_type"], m["status"],
                             m["value"], m["date"], m["article_ids"])
