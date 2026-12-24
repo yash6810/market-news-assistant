@@ -1,0 +1,31 @@
+version: "3.8"
+
+services:
+  # Provided (unmodified) news feed on port 9000.
+  feed:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "9000:9000"
+    command: python feed/server.py --port 9000
+    environment:
+      FEED_API_KEY: demo-key
+
+  # Market News Assistant on port 8000. Reaches the feed service at
+  # http://feed:9000 (Docker internal DNS). FEED_BASE_URL is only the default
+  # when /ingest is called without a body; the request body feed_url overrides it.
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    depends_on:
+      - feed
+    environment:
+      FEED_API_KEY: demo-key
+      FEED_BASE_URL: http://feed:9000
+      LLM_PROVIDER: none
+    extra_hosts:
+      - "host.docker.internal:host-gateway"

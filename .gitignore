@@ -1,0 +1,29 @@
+# Environment / secrets (never commit real keys)
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.Python
+*.so
+
+# SQLite databases
+*.db
+*.db-wal
+*.db-shm
+
+# pytest
+.pytest_cache/
+.coverage
+htmlcov/
+
+# macOS
+.DS_Store
+._*
+
+# Assignment-provided artifacts that must NOT be committed
+Claude outputs/
+mailmerge_*.csv
