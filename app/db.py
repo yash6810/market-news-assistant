@@ -24,6 +24,14 @@ def _connect() -> sqlite3.Connection:
     return conn
 
 
+def _clean_value(value):
+    """Return int when the stored REAL is a whole number, else the float."""
+    if value is None:
+        return None
+    f = float(value)
+    return int(f) if f.is_integer() else f
+
+
 @contextmanager
 def transaction() -> Iterator[sqlite3.Connection]:
     """Yield a connection, commit on success, rollback + close on failure."""
@@ -238,7 +246,7 @@ def get_events_for_ticker(ticker: str) -> list[dict[str, Any]]:
         {
             "event_type": r["event_type"],
             "status": r["status"],
-            "value": r["value"],
+            "value": _clean_value(r["value"]),
             "date": r["date"],
             "article_ids": json.loads(r["article_ids"] or "[]"),
         }
@@ -275,6 +283,30 @@ def get_sentiments_for_ticker(ticker: str) -> list[dict[str, Any]]:
         {"article_id": r["article_id"], "sentiment": r["sentiment"], "quote": r["quote"]}
         for r in rows
     ]
+
+
+def get_article_ids_for_ticker(ticker: str) -> list[str]:
+    with transaction() as conn:
+        rows = conn.execute(
+            "SELECT DISTINCT article_id FROM sentiments WHERE ticker=?",
+            (ticker.upper(),),
+        ).fetchall()
+    return [r["article_id"] for r in rows]
+
+
+def delete_company_data(ticker: str) -> list[str]:
+    """Delete a company's events, sentiments and (now-orphaned) articles, and
+    record the deletion so re-ingest does not restore it. Returns the tickers
+    deleted (just this one). Other companies are left untouched."""
+    ticker = ticker.upper()
+    article_ids = get_article_ids_for_ticker(ticker)
+    with transaction() as conn:
+        for aid in article_ids:
+            conn.execute("UPDATE articles SET deleted=1 WHERE id=?", (aid,))
+        conn.execute("DELETE FROM events WHERE ticker=?", (ticker,))
+        conn.execute("DELETE FROM sentiments WHERE ticker=?", (ticker,))
+        conn.execute("INSERT OR IGNORE INTO deleted_tickers(ticker) VALUES(?)", (ticker,))
+    return [ticker]
 
 
 # ---------------------------------------------------------------------------

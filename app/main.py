@@ -8,9 +8,13 @@ from __future__ import annotations
 from fastapi import FastAPI
 
 from app.config import get_config
-from app.db import init_db, reset_all, get_events_for_ticker, get_sentiments_for_ticker, is_deleted_ticker
+from app.db import (
+    init_db, reset_all, get_events_for_ticker, get_sentiments_for_ticker,
+    is_deleted_ticker,
+)
 from app.ingest import ingest_feed
-from app.schemas import IngestResponse, ResetResponse, SentimentResponse, TimelineResponse
+from app.chat import chat_response
+from app.schemas import ChatResponse, IngestResponse, ResetResponse, SentimentResponse, TimelineResponse
 
 
 def create_app() -> FastAPI:
@@ -59,6 +63,15 @@ def create_app() -> FastAPI:
             return SentimentResponse(ticker=ticker.upper(), articles=[])
         articles = get_sentiments_for_ticker(ticker)
         return SentimentResponse(ticker=ticker.upper(), articles=articles)
+
+    @app.post("/chat", response_model=ChatResponse, tags=["chat"])
+    def chat(body: dict) -> ChatResponse:
+        """Route a user message: timeline / sentiment / compare / delete /
+        cancelled / clarify / refuse / out_of_scope, with per-session memory
+        and two-step delete confirmation."""
+        session_id = body.get("session_id") or "default"
+        message = body.get("message") or ""
+        return chat_response(session_id, message)
 
     return app
 
