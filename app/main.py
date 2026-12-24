@@ -7,7 +7,10 @@ from __future__ import annotations
 
 from fastapi import FastAPI
 
+from app.config import get_config
 from app.db import init_db, reset_all
+from app.ingest import ingest_feed
+from app.schemas import IngestResponse
 
 
 def create_app() -> FastAPI:
@@ -29,6 +32,15 @@ def create_app() -> FastAPI:
         flags and chat sessions. Returns {"status": "ok"}."""
         reset_all()
         return {"status": "ok"}
+
+    @app.post("/ingest", response_model=IngestResponse, tags=["ingest"])
+    def ingest(body: dict) -> IngestResponse:
+        """Reliably ingest the full feed: pagination, rate limits, errors,
+        timeouts, truncated JSON, overlap dedup, validation, version resolution,
+        HTML cleaning. Returns {"stored": n, "rejected": [ids]}."""
+        feed_url = body.get("feed_url") or get_config().FEED_BASE_URL
+        result = ingest_feed(feed_url)
+        return IngestResponse(stored=result["stored"], rejected=result["rejected"])
 
     return app
 

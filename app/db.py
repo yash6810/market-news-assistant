@@ -146,14 +146,17 @@ def restore_ticker(ticker: str) -> None:
 # Articles
 # ---------------------------------------------------------------------------
 def store_article(article: dict[str, Any]) -> None:
-    """Insert or replace the winning version of a single article id."""
+    """Store the winning version of a single article id (one row per id).
+
+    Any previously stored versions of the same id are deleted first so that a
+    withdrawn winner prevents older published versions from leaking back, and
+    re-ingesting never duplicates an article.
+    """
     with transaction() as conn:
+        conn.execute("DELETE FROM articles WHERE id=?", (article["id"],))
         conn.execute(
             "INSERT INTO articles(id, version, status, headline, body, clean_body, source, "
-            "published_at, deleted) VALUES(?, ?, ?, ?, ?, ?, ?, ?, 0) "
-            "ON CONFLICT(id, version) DO UPDATE SET "
-            "status=excluded.status, headline=excluded.headline, body=excluded.body, "
-            "clean_body=excluded.clean_body, source=excluded.source, published_at=excluded.published_at",
+            "published_at, deleted) VALUES(?, ?, ?, ?, ?, ?, ?, ?, 0)",
             (
                 article["id"],
                 article["version"],
