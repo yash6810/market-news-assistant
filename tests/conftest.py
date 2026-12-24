@@ -15,15 +15,15 @@ import tempfile
 import threading
 
 import pytest
-import feed.server as fs
 from http.server import ThreadingHTTPServer
 from fastapi.testclient import TestClient
 
-# Force a throwaway DB *before* app/config is imported (it reads DB_PATH env).
+# Add repo root and force a throwaway DB *before* importing feed/app modules.
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 os.environ["DB_PATH"] = str(pathlib.Path(tempfile.gettempdir()) / "mna_test.db")
 os.environ.setdefault("FEED_API_KEY", "demo-key")
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
+import feed.server as fs  # noqa: E402
 from app.main import create_app  # noqa: E402
 
 FEED_PORT = 9117
