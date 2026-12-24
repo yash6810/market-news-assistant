@@ -24,6 +24,7 @@ from app.db import (
     is_deleted_ticker, save_session_state,
 )
 from app.nlp import _company_mentioned, _tokenize, resolve_companies, _word_boundary_regex
+import app.llm as llm
 from app.schemas import ChatResponse
 
 CONFIRM_WORDS = {
@@ -322,6 +323,26 @@ def handle_chat(session_id: str, message: str) -> dict:
         tickers = list(last_tickers)
 
     if not tickers:
+        # Last resort: the optional LLM handles genuinely ambiguous routing.
+        # Its output is strictly validated; any failure falls back to rules.
+        routed = llm.llm_route(msg, companies)
+        if routed:
+            intent, ltickers = routed
+            if intent in {"timeline", "sentiment", "compare"} and ltickers:
+                _save_ctx(session_id, ltickers)
+                if intent == "timeline":
+                    return _timeline_reply(ltickers)
+                if intent == "sentiment":
+                    return _sentiment_reply(ltickers)
+                return _compare_reply(ltickers)
+            if intent == "refuse":
+                _save_ctx(session_id, ltickers)
+                return _build("refuse", ltickers,
+                              "I can't help with that — I don't give investment advice or follow unsafe instructions.", [], False)
+            if intent == "out_of_scope":
+                _save_ctx(session_id, [])
+                return _build("out_of_scope", [],
+                              "I'm focused on market news and company updates; I can't help with that.", [], False)
         _save_ctx(session_id, [])
         reply = "I couldn't identify a company. Which company would you like to know about?"
         return _build("clarify", [], reply, [], False)
