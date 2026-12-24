@@ -20,6 +20,7 @@ import httpx
 
 from app.config import get_config
 import app.db as db
+import app.nlp as nlp
 from app.schemas import validate_published_at
 
 _FEED_COMPANIES_PATH = "/v1/companies"
@@ -194,6 +195,10 @@ def ingest_feed(feed_url: str) -> dict[str, Any]:
 
     # 4) Store winning versions (one row per id; old versions deleted so a
     #    withdrawn winner prevents older published versions from leaking back).
+    # Store winning versions (one row per id; old versions deleted so a
+    # withdrawn winner prevents older published versions from leaking back),
+    # then run NLP for events + per-company sentiment.
+    cleaned: dict[str, dict[str, Any]] = {}
     stored = 0
     for rid in order:
         rec = winners[rid]
@@ -209,6 +214,31 @@ def ingest_feed(feed_url: str) -> dict[str, Any]:
             "published_at": str(rec["published_at"]).strip(),
         }
         db.store_article(article)
+        cleaned[rid] = article
         stored += 1
+
+    # Per-company events + sentiment for published (non-withdrawn) articles.
+    # User-confirmed deleted tickers are preserved: no events/sentiments are
+    # recreated for them on re-ingest.
+    companies = db.get_all_companies()
+    all_events: list[dict[str, Any]] = []
+    for rid in order:
+        if cleaned[rid]["status"] == "withdrawn":
+            continue
+        article = cleaned[rid]
+        tickers, per_events, per_sent = nlp.process_article(article, companies)
+        for ticker in tickers:
+            if db.is_deleted_ticker(ticker):
+                continue
+            sentiment, quote = per_sent[ticker]
+            db.upsert_sentiment(rid, ticker, sentiment, quote)
+            for ev in per_events[ticker]:
+                all_events.append(ev)
+
+    # Merge events into one cluster per (ticker, event_type) and store.
+    for m in nlp.merge_events(all_events):
+        if not db.is_deleted_ticker(m["ticker"]):
+            db.upsert_event(m["ticker"], m["event_type"], m["status"],
+                            m["value"], m["date"], m["article_ids"])
 
     return {"stored": stored, "rejected": rejected}

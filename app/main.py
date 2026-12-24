@@ -8,9 +8,9 @@ from __future__ import annotations
 from fastapi import FastAPI
 
 from app.config import get_config
-from app.db import init_db, reset_all
+from app.db import init_db, reset_all, get_events_for_ticker, get_sentiments_for_ticker, is_deleted_ticker
 from app.ingest import ingest_feed
-from app.schemas import IngestResponse
+from app.schemas import IngestResponse, ResetResponse, SentimentResponse, TimelineResponse
 
 
 def create_app() -> FastAPI:
@@ -41,6 +41,24 @@ def create_app() -> FastAPI:
         feed_url = body.get("feed_url") or get_config().FEED_BASE_URL
         result = ingest_feed(feed_url)
         return IngestResponse(stored=result["stored"], rejected=result["rejected"])
+
+    @app.get("/companies/{ticker}/timeline", response_model=TimelineResponse, tags=["companies"])
+    def timeline(ticker: str) -> TimelineResponse:
+        """Deduplicated, merged events for a company (chronological). Unknown or
+        deleted tickers return an empty events list."""
+        if is_deleted_ticker(ticker):
+            return TimelineResponse(ticker=ticker.upper(), events=[])
+        events = get_events_for_ticker(ticker)
+        return TimelineResponse(ticker=ticker.upper(), events=events)
+
+    @app.get("/companies/{ticker}/sentiment", response_model=SentimentResponse, tags=["companies"])
+    def sentiment(ticker: str) -> SentimentResponse:
+        """Per-company sentiment with exact quotes. Unknown or deleted tickers
+        return an empty articles list."""
+        if is_deleted_ticker(ticker):
+            return SentimentResponse(ticker=ticker.upper(), articles=[])
+        articles = get_sentiments_for_ticker(ticker)
+        return SentimentResponse(ticker=ticker.upper(), articles=articles)
 
     return app
 
